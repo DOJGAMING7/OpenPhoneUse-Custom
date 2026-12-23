@@ -1,6 +1,9 @@
 package com.phoneuse.ui.settings
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
@@ -13,15 +16,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -41,9 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.phoneuse.agent.MasterAiMode
 import com.phoneuse.app.AppGraph
-import com.phoneuse.network.ModelRouteTarget
-import com.phoneuse.network.UniversalAiAdapter
+import com.phoneuse.screen.LiveScreenStreamManager
+import com.phoneuse.screen.MediaProjectionCaptureService
 import com.phoneuse.screen.ScreenSelfTester
+import com.phoneuse.screen.SmartCaptureRouter
 import com.phoneuse.ui.FloatingPiPWindowManager
 import kotlinx.coroutines.launch
 
@@ -67,7 +67,29 @@ fun CustomBuildSettingsSection(modifier: Modifier = Modifier) {
     val pipShowing by FloatingPiPWindowManager.showing.collectAsState()
     val studyActive by AppGraph.playbooks.studyModeActive.collectAsState()
     val playbooks by AppGraph.playbooks.playbooks.collectAsState()
+    val liveStreamActive by LiveScreenStreamManager.active.collectAsState()
+    val owner by com.phoneuse.agent.HumanControlLockManager.owner.collectAsState()
+    var liveSharingEnabled by remember { mutableStateOf(SmartCaptureRouter.load(context)) }
+    val learnPrefs = remember { context.getSharedPreferences("openphoneuse_learn", Context.MODE_PRIVATE) }
+    var autoLearnEnabled by remember { mutableStateOf(learnPrefs.getBoolean("auto_learn_enabled", true)) }
     var lastTestResult by remember { mutableStateOf<String?>(null) }
+
+    val projectionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            SmartCaptureRouter.setLiveSharingEnabled(context, true)
+            liveSharingEnabled = true
+            MediaProjectionCaptureService.start(context, result.resultCode, data)
+            Toast.makeText(context, "Live Screen Sharing ON (fast mode)", Toast.LENGTH_SHORT).show()
+        } else {
+            SmartCaptureRouter.onProjectionDeclined()
+            SmartCaptureRouter.setLiveSharingEnabled(context, false)
+            liveSharingEnabled = false
+            Toast.makeText(context, "Live Screen Sharing cancelled", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -135,6 +157,82 @@ fun CustomBuildSettingsSection(modifier: Modifier = Modifier) {
                     )
                 }
 
+                // Step 8: Opt-in Live Screen Sharing (MediaProjection) for fast games like chess — never asks every time!
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (liveStreamActive) "Live Screen Sharing (Active)" else "Live Screen Sharing (Fast Mode)",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            "Enable manually for chess & fast games — won't prompt on normal tasks",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = liveSharingEnabled || liveStreamActive,
+                        onCheckedChange = { enable ->
+                            if (enable) {
+                                val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                projectionLauncher.launch(mgr.createScreenCaptureIntent())
+                            } else {
+                                SmartCaptureRouter.setLiveSharingEnabled(context, false)
+                                liveSharingEnabled = false
+                                MediaProjectionCaptureService.stop(context)
+                            }
+                        },
+                    )
+                }
+
+                // Step 9: Auto-Learn & Important Notes + 1-Tap Screen Lock/Unlock
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Learn & Save Important Notes", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Remember useful rules, tips & fixes across tasks",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = autoLearnEnabled,
+                        onCheckedChange = { enable ->
+                            autoLearnEnabled = enable
+                            learnPrefs.edit().putBoolean("auto_learn_enabled", enable).commit()
+                        },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (owner == com.phoneuse.agent.ControlOwner.AI) "Screen Control: LOCKED (AI)" else "Screen Control: UNLOCKED (YOU)",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            "Unlock anytime when stuck so you can use your screen freely",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(onClick = { com.phoneuse.agent.HumanControlLockManager.toggle() }) {
+                        Text(if (owner == com.phoneuse.agent.ControlOwner.AI) "🔓 Unlock" else "🔒 Lock")
+                    }
+                }
+
                 Text("Master AI Mode", style = MaterialTheme.typography.labelLarge)
                 val modes = listOf(MasterAiMode.OFF to "OFF", MasterAiMode.AUTO to "AUTO", MasterAiMode.ALWAYS_ON to "ON")
                 val activeMode = cfg.masterModeEnum()
@@ -191,46 +289,7 @@ fun CustomBuildSettingsSection(modifier: Modifier = Modifier) {
             }
         }
 
-        // 3. OpenCode Zen 1-Click Free Presets & Fallback Chains
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("OpenCode Zen Free Presets (Main Solver)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(UniversalAiAdapter.OPENCODE_ZEN_FREE_PRESETS) { preset ->
-                        AssistChip(
-                            onClick = {
-                                AppGraph.customConfig.applyOpenCodeZenPreset(preset)
-                                Toast.makeText(context, "Solver Primary set to $preset", Toast.LENGTH_SHORT).show()
-                            },
-                            label = { Text(preset) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                TargetEditorRow("Master AI Primary", cfg.masterPrimary) { updated ->
-                    AppGraph.customConfig.update { it.copy(masterPrimary = updated) }
-                }
-                TargetEditorRow("Main Solver Primary (Text-Only)", cfg.solverPrimary) { updated ->
-                    AppGraph.customConfig.update { it.copy(solverPrimary = updated) }
-                }
-                OutlinedTextField(
-                    value = cfg.tavilyApiKey,
-                    onValueChange = { v -> AppGraph.customConfig.update { it.copy(tavilyApiKey = v) } },
-                    label = { Text("Tavily Web Rescue API Key") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = cfg.openRouterRescueKey,
-                    onValueChange = { v -> AppGraph.customConfig.update { it.copy(openRouterRescueKey = v) } },
-                    label = { Text("OpenRouter :online Rescue Key (Optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        // 4. App Memory & Playbooks JSON Backup
+        // 3. App Memory & Playbooks JSON Backup
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("App Memory & Playbooks Backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -244,37 +303,5 @@ fun CustomBuildSettingsSection(modifier: Modifier = Modifier) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun TargetEditorRow(
-    title: String,
-    target: ModelRouteTarget,
-    onChange: (ModelRouteTarget) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        OutlinedTextField(
-            value = target.baseUrl,
-            onValueChange = { onChange(target.copy(baseUrl = it)) },
-            label = { Text("Base URL") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = target.modelId,
-            onValueChange = { onChange(target.copy(modelId = it)) },
-            label = { Text("Model ID") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = target.apiKey,
-            onValueChange = { onChange(target.copy(apiKey = it)) },
-            label = { Text("API Key (blank allowed for local)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }

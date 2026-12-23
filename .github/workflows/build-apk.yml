@@ -25,7 +25,36 @@ jobs:
       - name: Grant Gradle Wrapper execute permission
         run: chmod +x gradlew
 
+      - name: Decode persistent signing keystore (if configured)
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/persistent.keystore"
+            echo "path=$RUNNER_TEMP/persistent.keystore" >> "$GITHUB_OUTPUT"
+            echo "Persistent keystore decoded for seamless in-place APK updates."
+          else
+            echo "::warning::KEYSTORE_BASE64 secret not set yet — add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD secrets for permanent in-place updates."
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compute monotonic versionCode & versionName
+        id: version
+        run: |
+          VC=$((100 + GITHUB_RUN_NUMBER))
+          VN="1.0.${GITHUB_RUN_NUMBER}"
+          echo "code=$VC" >> "$GITHUB_OUTPUT"
+          echo "name=$VN" >> "$GITHUB_OUTPUT"
+
       - name: Build Debug APK
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleDebug --console=plain
 
       - name: Upload Debug APK artifact

@@ -144,11 +144,6 @@ fun Composer(
                     if (running && hasText) IconBtn(PuIcons.Send, tr("Send instruction", "지시 보내기"), onSend, tint = c.accentText)
                     when {
                         running -> StopCircle(onStop)
-                        // Empty: the mic, then Skydive, which looks at whatever app is open.
-                        showMic && !canSend && onSkydive != null -> {
-                            IconBtn(PuIcons.Mic, tr("Voice input", "음성 입력"), onClick = voice::toggle, tint = c.text)
-                            SkydivePill(onSkydive)
-                        }
                         showMic && !canSend -> MicCircle(voice::toggle)
                         else -> SendCircle(onSend, enabled = canSend)
                     }

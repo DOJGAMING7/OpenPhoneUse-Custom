@@ -160,19 +160,6 @@ internal fun VoicePage(settings: SettingsStore, onBack: () -> Unit, modifier: Mo
     }
 }
 
-/** "화면 표시": theme and text size, each chosen right on the page. */
-@Composable
-internal fun DisplayPage(settings: SettingsStore, theme: ThemeMode, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val scope = rememberCoroutineScope()
-    val fontSize by settings.fontSize.collectAsState(FontSize.DEFAULT)
-    SettingsPage(tr("Display", "화면 표시"), onBack, modifier) {
-        Section(tr("Theme", "테마"))
-        AnchoredSegment("display.theme") { Segmented(THEME_OPTIONS, theme, { scope.launch { settings.setThemeMode(it) } }) }
-        Section(tr("Text size", "글자 크기"))
-        AnchoredSegment("display.font") { Segmented(FONT_LABELS, fontSize, { scope.launch { settings.setFontSize(it) } }) }
-    }
-}
-
 /** A control that is not a row, still found by search: it scrolls into view the same way. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -208,6 +195,14 @@ internal fun AdvancedPage(settings: SettingsStore, onBack: () -> Unit, modifier:
             SwitchRow(PuIcons.Mic, tr("Gemini Live (experimental)", "Gemini Live (실험)"),
                 tr("Experimental: may change or stop working. Adds it to the chat's ⋯ menu.", "실험 기능이라 바뀌거나 잘 안 될 수 있어요. 대화 화면 ⋯ 메뉴에 나와요."),
                 geminiLive, first = true, anchor = "advanced.geminiLive") { v -> scope.launch { settings.setGeminiLive(v) } }
+        }
+        var showTutorial by remember { mutableStateOf(false) }
+        if (showTutorial) {
+            com.phoneuse.ui.onboarding.FirstRunSetupDialog(resumeTick = 0, onDismiss = { showTutorial = false })
+        }
+        Section("Setup & Tutorial")
+        Group {
+            NavRow(PuIcons.Info, "Tutorial & Tool Check", null, sub = "Permissions, test all tools, drawing lines guide", onClick = { showTutorial = true }, first = true)
         }
     }
 }

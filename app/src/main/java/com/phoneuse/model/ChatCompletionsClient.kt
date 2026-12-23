@@ -311,7 +311,10 @@ class ChatCompletionsClient(
             val choice = (obj["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return false
             val delta = choice["delta"] as? JsonObject ?: choice["message"] as? JsonObject
             if (delta != null) {
-                delta.string("reasoning_content")?.let { reasoning.append(it) }
+                delta.string("reasoning_content")?.let {
+                    reasoning.append(it)
+                    com.phoneuse.agent.LiveTelemetryTracker.appendThought(it)
+                }
                 delta.string("content")?.takeIf { it.isNotEmpty() }?.let {
                     output()
                     text.append(it)

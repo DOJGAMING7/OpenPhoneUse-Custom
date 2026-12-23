@@ -18,6 +18,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -480,7 +482,7 @@ private fun AppRoot(
         accessibility = !accessibilityOn && remember(resumeTick) { !Permissions.status(context, PermissionKey.ACCESSIBILITY).granted },
     )
     BackHandler(enabled = screen == Screen.SETTINGS) { screen = Screen.CHAT }
-    BackHandler(enabled = screen == Screen.SCRIPTS) { screen = Screen.CHAT }
+    BackHandler(enabled = screen == Screen.SCRIPTS) { screen = Screen.SETTINGS }
     BackHandler(enabled = screen == Screen.HISTORY) { screen = Screen.CHAT }
     BackHandler(enabled = screen == Screen.USAGE) { screen = Screen.SETTINGS }
     BackHandler(enabled = screen == Screen.MEMORY) { screen = if (memoryFrom == Screen.MEMORY) Screen.CHAT else memoryFrom }
@@ -612,8 +614,8 @@ private fun AppRoot(
             memory = MemorySettings(memoryOn, autoRemember, memories?.size ?: 0, personalization),
             onAccountChanged = { accountVersion++ },
             onOpenUsage = { screen = Screen.USAGE },
-            // Memory has its own tab: settings takes you there.
-            onOpenMemory = { openMemory(Screen.MEMORY) },
+            // Memory has its own page opened from Settings.
+            onOpenMemory = { openMemory(Screen.SETTINGS) },
             onDeleteAll = {
                 // The chat leaves the deleted conversation and any run stops; FullWipe deletes everything else
                 // (and the conversations again, in case the screen's own delete raced a new one).
@@ -624,7 +626,17 @@ private fun AppRoot(
             onBack = if (tabs) null else ({ screen = Screen.CHAT }),
             modifier = modifier,
             onOpenConnectors = { screen = Screen.CONNECTORS },
-            onOpenSkydive = { liveSheetOpen = true },
+            onOpenScripts = { screen = Screen.SCRIPTS },
+            onOpenSkydive = {
+                if (!android.provider.Settings.canDrawOverlays(context)) {
+                    Toast.makeText(context, "Grant Display over other apps first", Toast.LENGTH_LONG).show()
+                    val i = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(i) }
+                } else {
+                    com.phoneuse.ui.FloatingPiPWindowManager.show(context)
+                }
+            },
             connectorsSummary = connectorsSummary,
             onExport = { com.phoneuse.chat.ChatExport.saveToDownloads(context, AppGraph.chats) },
             countExpired = { days -> AppGraph.expiredConversations(days) },
@@ -722,7 +734,7 @@ private fun AppRoot(
             }
         }
 
-        val onTab = screen == Screen.CHAT || screen == Screen.SCRIPTS || screen == Screen.HISTORY || screen == Screen.ROUTINES || (screen == Screen.SETTINGS && !settingsSubPage) || (screen == Screen.MEMORY && memoryFrom == Screen.MEMORY)
+        val onTab = screen == Screen.CHAT || screen == Screen.HISTORY || screen == Screen.ROUTINES || (screen == Screen.SETTINGS && !settingsSubPage)
         var barHeight by remember { mutableStateOf(0.dp) }
         val density = LocalDensity.current
         val barShown = tabs && onTab
@@ -730,18 +742,20 @@ private fun AppRoot(
         val covered = if (barShown) barHeight else 0.dp
         @Composable
         fun place() = Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(PaddingValues(bottom = covered))) { page() }
+            Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(PaddingValues(bottom = covered))) {
+                Crossfade(targetState = screen, animationSpec = tween(180), label = "screenFade") { _ ->
+                    page()
+                }
+            }
             if (barShown) {
                 TabBar(
                     listOf(
                         PuTab(Screen.CHAT, tr("Control", "제어"), PuIcons.Chat, PuIcons.ChatFilled, badge = screen != Screen.CHAT && asking != null),
-                        PuTab(Screen.SCRIPTS, tr("Scripts", "스크립트"), PuIcons.File, PuIcons.File),
-                        PuTab(Screen.MEMORY, tr("Memory", "기억"), com.phoneuse.ui.memory.MemoryIcons.Outline, com.phoneuse.ui.memory.MemoryIcons.Filled),
                         PuTab(Screen.HISTORY, tr("History", "기록"), PuIcons.History, PuIcons.History),
                         PuTab(Screen.SETTINGS, tr("Settings", "설정"), PuIcons.Gear, PuIcons.Gear),
                     ),
                     selected = screen,
-                    onSelect = { if (it == Screen.MEMORY) openMemory(Screen.MEMORY) else screen = it },
+                    onSelect = { screen = it },
                     Modifier
                         .onSizeChanged { barHeight = with(density) { it.height.toDp() } }
                         .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
@@ -757,6 +771,13 @@ private fun AppRoot(
     }
     if (sheetOpen) {
         ModelSheet(settings, AppGraph.http, account, fast, onAccountChanged = { accountVersion++ }, onDismiss = { sheetOpen = false })
+    }
+    var showFirstRun by remember { mutableStateOf(com.phoneuse.ui.onboarding.FirstRunPrefs.shouldShow(context)) }
+    if (showFirstRun) {
+        com.phoneuse.ui.onboarding.FirstRunSetupDialog(
+            resumeTick = resumeTick,
+            onDismiss = { showFirstRun = false },
+        )
     }
     }
 }

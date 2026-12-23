@@ -156,6 +156,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     /** Board Connectors; [connectorsSummary] is its sub line (what is connected). */
     onOpenConnectors: () -> Unit = {},
+    onOpenScripts: () -> Unit = {},
     /** Skydive's sheet: its sign-in, permissions and tile. */
     onOpenSkydive: () -> Unit = {},
     connectorsSummary: String = "",
@@ -191,7 +192,7 @@ fun SettingsScreen(
 
     CompositionLocalProvider(LocalSettingsTarget provides target) {
         when (page) {
-            SettingsDest.MAIN -> MainPage(settings, account, model, theme, resumeTick, memory, connectorsSummary, go, onBack, modifier)
+            SettingsDest.MAIN -> MainPage(settings, account, model, theme, resumeTick, memory, connectorsSummary, go, onBack, onOpenScripts, modifier)
             SettingsDest.MODELS -> ModelsPage(
                 settings, account, model, webSearch,
                 onOpenProvider = { provider = it; go(SettingsDest.PROVIDER, null) },
@@ -209,7 +210,6 @@ fun SettingsScreen(
             SettingsDest.PERSONAL -> PersonalPage(settings, memory, back, modifier)
             SettingsDest.NOTIFICATIONS -> NotificationsPage(settings, resumeTick, back, modifier)
             SettingsDest.VOICE -> VoicePage(settings, back, modifier)
-            SettingsDest.DISPLAY -> DisplayPage(settings, theme, back, modifier)
             SettingsDest.ADVANCED -> AdvancedPage(settings, back, modifier)
             SettingsDest.ABOUT -> AboutPage(onOpenLicenses = { go(SettingsDest.LICENSES, null) }, back, modifier)
             SettingsDest.LICENSES -> LicensesPage(onBack = back, modifier = modifier)
@@ -229,6 +229,7 @@ private fun MainPage(
     connectorsSummary: String,
     go: (SettingsDest, String?) -> Unit,
     onBack: (() -> Unit)?,
+    onOpenScripts: () -> Unit = {},
     modifier: Modifier,
 ) {
     val c = pu
@@ -268,6 +269,8 @@ private fun MainPage(
             Section(tr("Connections", "연결"))
             Group {
                 NavRow(PuIcons.Plug, tr("Connectors", "커넥터"), null, sub = connectorsSummary.ifEmpty { tr("Google, Notion, MCP servers", "Google, Notion, MCP 서버") }, onClick = { go(SettingsDest.CONNECTORS_BOARD, null) }, first = true)
+                NavRow(PuIcons.File, tr("Scripts", "스크립트"), null, sub = tr("Saved scripts & folders", "저장된 스크립트와 폴더"), onClick = onOpenScripts)
+                NavRow(com.phoneuse.ui.memory.MemoryIcons.Outline, tr("Memory", "기억"), if (memory.count > 0) "${memory.count}" else null, sub = tr("Saved rules & memories", "저장된 규칙과 기억"), onClick = { go(SettingsDest.MEMORY_BOARD, null) })
                 NavRow(null, "Skydive", null, sub = tr("Floats over other apps, by voice or typing", "다른 앱 위에 띄워 말이나 글로 쓰기"), onClick = { go(SettingsDest.SKYDIVE_SHEET, null) })
             }
 
@@ -287,7 +290,6 @@ private fun MainPage(
                     else -> tr("On", "켜짐")
                 }, onClick = { go(SettingsDest.NOTIFICATIONS, null) }, first = true)
                 NavRow(PuIcons.Mic, tr("Voice", "음성"), label(VOICE_LABELS, voice), onClick = { go(SettingsDest.VOICE, null) })
-                NavRow(PuIcons.Sun, tr("Display", "화면 표시"), label(THEME_OPTIONS, theme), onClick = { go(SettingsDest.DISPLAY, null) })
                 NavRow(PuIcons.Chart, tr("Usage", "사용량"), null, onClick = { go(SettingsDest.USAGE_BOARD, null) }, anchor = "usage")
                 NavRow(PuIcons.Gear, tr("Advanced", "고급"), null, onClick = { go(SettingsDest.ADVANCED, null) })
                 NavRow(PuIcons.Info, tr("About", "앱 정보"), BuildConfig.VERSION_NAME, mono = true, onClick = { go(SettingsDest.ABOUT, null) })

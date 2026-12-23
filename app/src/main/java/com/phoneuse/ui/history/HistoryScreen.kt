@@ -1,6 +1,14 @@
 package com.phoneuse.ui.history
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -100,6 +108,7 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
                         .clickable { expanded = !expanded },
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -119,14 +128,19 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (expanded && session.steps.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                            session.steps.forEach { step ->
-                                Text(
-                                    text = "[${step.layer.name}] ${step.description}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                        AnimatedVisibility(
+                            visible = expanded && session.steps.isNotEmpty(),
+                            enter = fadeIn() + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+                            exit = fadeOut() + shrinkVertically(),
+                        ) {
+                            Column(modifier = Modifier.padding(top = 8.dp)) {
+                                session.steps.forEach { step ->
+                                    Text(
+                                        text = "[${step.layer.name}] ${step.description}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
                         }
                         Spacer(Modifier.height(8.dp))

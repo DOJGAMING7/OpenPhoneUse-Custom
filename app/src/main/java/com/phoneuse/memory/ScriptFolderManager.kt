@@ -151,12 +151,18 @@ class ScriptFolderManager(context: Context) {
         return updated
     }
 
-    /** Finds a script whose name/path matches a natural-language user goal (Level 1 zero-API match). */
     fun findMatchingScript(goal: String): SubScriptEntry? {
         val normalized = goal.lowercase()
         return _scripts.value.firstOrNull { entry ->
+            val nameSpaced = entry.name.lowercase().replace('-', ' ').replace('_', ' ')
+            val firstLineTrigger = entry.content.lineSequence()
+                .firstOrNull { it.trim().startsWith("# ON_TASK:", ignoreCase = true) }
+                ?.substringAfter(":")?.trim()?.lowercase()
+                ?.takeIf { it.isNotBlank() }
             normalized.contains(entry.path.lowercase()) ||
-                (entry.name.length >= 4 && normalized.contains(entry.name.lowercase().replace('-', ' '))) ||
+                (firstLineTrigger != null && normalized.contains(firstLineTrigger)) ||
+                (nameSpaced.length >= 4 && normalized.contains(nameSpaced)) ||
+                (entry.name.equals("open", ignoreCase = true) && normalized.contains(entry.folder.lowercase())) ||
                 (entry.folder == "chess" && entry.name == "openings" && normalized.contains("chess") && normalized.contains("open"))
         }
     }

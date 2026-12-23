@@ -692,7 +692,8 @@ private fun FloatingPiPContent(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            // Live SSE streaming thoughts/content preview
+            // Live SSE streaming thoughts/content preview (toggleable Thinking viewer)
+            var showPiPThought by remember { mutableStateOf(false) }
             if (telemetry.liveThought.isNotBlank() || telemetry.liveContent.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Box(
@@ -700,16 +701,36 @@ private fun FloatingPiPContent(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(cs.surfaceContainerHigh)
+                        .clickable(enabled = telemetry.liveThought.isNotBlank()) { showPiPThought = !showPiPThought }
                         .padding(6.dp),
                 ) {
-                    Text(
-                        text = (if (telemetry.liveThought.isNotBlank()) "💭 ${telemetry.liveThought.takeLast(160)}\n" else "") +
-                            telemetry.liveContent.takeLast(160),
-                        color = cs.onSurface,
-                        fontSize = 11.sp,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column {
+                        if (telemetry.liveThought.isNotBlank()) {
+                            Text(
+                                text = if (showPiPThought) "💭 Thinking ▴" else "💭 Show thinking ▾",
+                                color = cs.primary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (showPiPThought) {
+                                Text(
+                                    text = telemetry.liveThought.takeLast(400),
+                                    color = cs.onSurfaceVariant,
+                                    fontSize = 10.sp,
+                                    lineHeight = 13.sp,
+                                )
+                            }
+                        }
+                        if (telemetry.liveContent.isNotBlank()) {
+                            Text(
+                                text = telemetry.liveContent.takeLast(160),
+                                color = cs.onSurface,
+                                fontSize = 11.sp,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
 

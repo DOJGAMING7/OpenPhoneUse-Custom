@@ -4,6 +4,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -309,6 +316,40 @@ fun ChatScreen(
                     )
                 }
                 if (attachOpen) AttachSheet(attach, onDismiss = { attachOpen = false })
+                val telemetry by com.phoneuse.agent.LiveTelemetryTracker.state.collectAsState()
+                var showThought by remember { mutableStateOf(false) }
+                if (telemetry.liveThought.isNotBlank()) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.sunken)
+                            .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
+                            .clickable { showThought = !showThought }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = if (showThought) tr("Hide thinking ▴", "생각 숨기기 ▴") else tr("Show thinking ▾", "생각 보기 ▾"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textSub,
+                        )
+                        AnimatedVisibility(
+                            visible = showThought,
+                            enter = fadeIn(tween(180)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+                            exit = fadeOut(tween(140)) + shrinkVertically(),
+                        ) {
+                            Text(
+                                text = telemetry.liveThought.takeLast(800),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                color = c.text2,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                }
                 Composer(
                     value = input,
                     onValueChange = onInput,
@@ -416,7 +457,11 @@ private fun TopBar(
     var live by remember { mutableStateOf(false) }
     // A flat bar: past conversations, the agent and its model in the middle, the rest behind "⋯".
     Box(modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 8.dp)) {
-        if (showMenuButton) IconBtn(PuIcons.History, tr("Conversations", "대화 목록"), onMenu, Modifier.align(Alignment.CenterStart))
+        if (showMenuButton) {
+            IconBtn(PuIcons.History, tr("Conversations", "대화 목록"), onMenu, Modifier.align(Alignment.CenterStart))
+        } else {
+            IconBtn(PuIcons.Plus, tr("New chat", "새 대화"), onNewChat, Modifier.align(Alignment.CenterStart))
+        }
         // While the chat is empty the large agent stands below with the model under it.
         val drop by animateDpAsState(if (home) 4.dp else 0.dp, spring(dampingRatio = 0.8f, stiffness = 260f), label = "modelDrop")
         val face by animateFloatAsState(if (home) 0f else 1f, tween(220), label = "barFace")

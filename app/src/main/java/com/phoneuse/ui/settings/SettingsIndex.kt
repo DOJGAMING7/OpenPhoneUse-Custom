@@ -4,7 +4,7 @@ import com.phoneuse.i18n.tr
 
 /** Where a setting lives: one of the settings pages, or a board of its own outside them. */
 enum class SettingsDest(val external: Boolean = false) {
-    MAIN, MODELS, PROVIDER, PERMISSIONS, PRIVACY, EXPORT, PHONE_CONTROL, PERSONAL, NOTIFICATIONS, VOICE, DISPLAY, ADVANCED, ABOUT, LICENSES,
+    MAIN, MODELS, PROVIDER, PERMISSIONS, PRIVACY, EXPORT, PHONE_CONTROL, PERSONAL, NOTIFICATIONS, VOICE, ADVANCED, ABOUT, LICENSES,
     MEMORY_BOARD(true), CONNECTORS_BOARD(true), USAGE_BOARD(true), SKYDIVE_SHEET(true),
 }
 
@@ -19,7 +19,6 @@ fun SettingsDest.title(): String = when (this) {
     SettingsDest.PERSONAL -> tr("Personalization", "맞춤 설정")
     SettingsDest.NOTIFICATIONS -> tr("Notifications", "알림")
     SettingsDest.VOICE -> tr("Voice", "음성")
-    SettingsDest.DISPLAY -> tr("Display", "화면 표시")
     SettingsDest.ADVANCED -> tr("Advanced", "고급")
     SettingsDest.ABOUT -> tr("About", "앱 정보")
     SettingsDest.LICENSES -> tr("Open-source licenses", "오픈소스 라이선스")
@@ -85,9 +84,6 @@ object SettingsIndex {
         SettingEntry("voice.language", SettingsDest.VOICE, "Speak by voice", "음성으로 말하기", listOf("language", "언어", "dictation", "받아쓰기")),
         SettingEntry("voice.wait", SettingsDest.VOICE, "Dictation wait time", "받아쓰기 대기 시간", listOf("pause", "mic", "마이크")),
         SettingEntry("voice.readAloud", SettingsDest.VOICE, "Read answers aloud", "답 소리 내어 읽기", listOf("tts", "speak", "읽어")),
-        // Display
-        SettingEntry("display.theme", SettingsDest.DISPLAY, "Theme", "테마", listOf("dark mode", "다크 모드", "light", "라이트")),
-        SettingEntry("display.font", SettingsDest.DISPLAY, "Text size", "글자 크기", listOf("font", "폰트", "large", "크게")),
         // Privacy and data
         SettingEntry("privacy.retention", SettingsDest.PRIVACY, "Keep chat history", "대화 기록 보관", listOf("history", "기록", "delete old", "자동 삭제")),
         SettingEntry("privacy.export", SettingsDest.EXPORT, "Export chats", "대화 내보내기", listOf("backup", "백업", "json", "markdown", "download", "다운로드")),

@@ -17,9 +17,17 @@ android {
         testInstrumentationRunner = "com.phoneuse.bench.OfflineNavigationBench"
         minSdk = 30
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.0.0-beta.1"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 15
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.1"
     }
+
+    // Persistent keystore from GitHub Actions Secrets so new APKs update in place without uninstalling.
+    val customStoreFile = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { file(it) }
+    val customStorePass = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    val customKeyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    val customKeyPass = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    val hasPersistentKeystore = customStoreFile != null && customStoreFile.isFile &&
+        customStorePass != null && customKeyAlias != null && customKeyPass != null
 
     // The release key stays outside the repository: in ~/.openphoneuse/keystore.properties on the maintainer's
     // machine, or in RELEASE_* environment variables in the release workflow. A build without either stays unsigned.
@@ -34,6 +42,14 @@ android {
         ).forEach { (key, env) -> System.getenv(env)?.takeIf { it.isNotEmpty() }?.let { setProperty(key, it) } }
     }
     signingConfigs {
+        if (hasPersistentKeystore) {
+            create("persistent") {
+                storeFile = customStoreFile
+                storePassword = customStorePass
+                keyAlias = customKeyAlias
+                keyPassword = customKeyPass
+            }
+        }
         if (releaseKeys.isNotEmpty()) create("release") {
             storeFile = file(releaseKeys.getProperty("storeFile"))
             storePassword = releaseKeys.getProperty("storePassword")
@@ -43,8 +59,11 @@ android {
     }
     buildTypes {
         debug {
-            // Installs beside the released app.
+            // Locked applicationId (com.phoneuse.skydive) for in-place updates.
             applicationIdSuffix = ".skydive"
+            if (hasPersistentKeystore) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
         }
         release {
             isMinifyEnabled = true

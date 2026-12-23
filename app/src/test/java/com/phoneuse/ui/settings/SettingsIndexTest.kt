@@ -5,13 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsIndexTest {
-    @Test fun findsBothLanguagesWhateverTheAppShows() {
-        assertTrue(SettingsIndex.search("theme").any { it.id == "display.theme" })
-        assertTrue(SettingsIndex.search("테마").any { it.id == "display.theme" })
-    }
-
     @Test fun spacesAndCaseDoNotCount() {
-        assertTrue(SettingsIndex.search("다크모드").any { it.id == "display.theme" })
         assertTrue(SettingsIndex.search("  API KEY ").any { it.id == "accounts" })
     }
 

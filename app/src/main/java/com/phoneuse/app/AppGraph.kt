@@ -149,6 +149,7 @@ object AppGraph {
         }
         usage = UsageStore(app)
         memories = SqliteMemoryStore(app)
+        com.phoneuse.screen.SmartCaptureRouter.load(app)
         customConfig = CustomBuildConfigStore(app)
         aiAdapter = com.phoneuse.network.UniversalAiAdapter(http)
         scripts = com.phoneuse.memory.ScriptFolderManager(app)
