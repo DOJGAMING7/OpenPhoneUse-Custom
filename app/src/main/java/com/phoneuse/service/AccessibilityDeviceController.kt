@@ -313,13 +313,17 @@ class AccessibilityDeviceController(
         }
 
     override suspend fun tap(x: Int, y: Int): Boolean {
-        overlay?.showTouch(x, y)
-        return passThrough(x, y) { dispatch(point(x, y, TAP_MS), TAP_MS) }
+        if (com.phoneuse.agent.HumanControlLockManager.isHumanControlled) return false
+        val (cx, cy) = com.phoneuse.screen.ScreenMetricsHelper.current(service()).clamp(x, y)
+        overlay?.showTouch(cx, cy)
+        return passThrough(cx, cy) { dispatch(point(cx, cy, TAP_MS), TAP_MS) }
     }
 
     override suspend fun longPress(x: Int, y: Int): Boolean {
-        overlay?.showTouch(x, y, long = true)
-        return passThrough(x, y) { dispatch(point(x, y, LONG_PRESS_MS), LONG_PRESS_MS) }
+        if (com.phoneuse.agent.HumanControlLockManager.isHumanControlled) return false
+        val (cx, cy) = com.phoneuse.screen.ScreenMetricsHelper.current(service()).clamp(x, y)
+        overlay?.showTouch(cx, cy, long = true)
+        return passThrough(cx, cy) { dispatch(point(cx, cy, LONG_PRESS_MS), LONG_PRESS_MS) }
     }
 
     override suspend fun click(node: UiNode, long: Boolean): Boolean {
@@ -339,7 +343,12 @@ class AccessibilityDeviceController(
     }
 
     override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): Boolean {
-        val g = keepOffEdges(service(), EdgeGuard.Stroke(x1, y1, x2, y2))
+        if (com.phoneuse.agent.HumanControlLockManager.isHumanControlled) return false
+        val svc = service()
+        val m = com.phoneuse.screen.ScreenMetricsHelper.current(svc)
+        val (cx1, cy1) = m.clamp(x1, y1)
+        val (cx2, cy2) = m.clamp(x2, y2)
+        val g = keepOffEdges(svc, EdgeGuard.Stroke(cx1, cy1, cx2, cy2))
         overlay?.showTouch(g.x1, g.y1, g.x2, g.y2)
         return passThrough(g.x1, g.y1) { dispatch(line(g.x1, g.y1, g.x2, g.y2, durationMs), durationMs) }
     }

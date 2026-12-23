@@ -17,6 +17,7 @@ object CompatibleEndpoints {
      */
     val PRESETS = listOf(
         Preset("OpenRouter", "https://openrouter.ai/api/v1/"),
+        Preset("OpenCode Zen", "https://opencode.ai/zen/v1/"),
         Preset("Groq", "https://api.groq.com/openai/v1/"),
         Preset("Mistral", "https://api.mistral.ai/v1/"),
         Preset("Together", "https://api.together.xyz/v1/"),

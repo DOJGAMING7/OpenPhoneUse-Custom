@@ -26,6 +26,10 @@ internal object ToolRegistry {
             ControlsModule(d.phone?.controls),
             PeopleModule(d.phone?.callLog, d.phone?.contactAdder, d.gate, d.userGaveContact),
             StepNoteModule(),
+            d.context?.let {
+                runCatching { com.phoneuse.app.AppGraph.webRescue }.getOrNull()
+                    ?: com.phoneuse.tools.WebRescueSearchTool()
+            },
             ConnectorModule(d.connectors, d.confirming, d.claimCounts),
         )
     }

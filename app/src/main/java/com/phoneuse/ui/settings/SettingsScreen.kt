@@ -292,6 +292,9 @@ private fun MainPage(
                 NavRow(PuIcons.Gear, tr("Advanced", "고급"), null, onClick = { go(SettingsDest.ADVANCED, null) })
                 NavRow(PuIcons.Info, tr("About", "앱 정보"), BuildConfig.VERSION_NAME, mono = true, onClick = { go(SettingsDest.ABOUT, null) })
             }
+
+            Section("OpenPhoneUse v1.0 Custom")
+            CustomBuildSettingsSection()
         }
     }
 }

@@ -1,16 +1,20 @@
 package com.phoneuse.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -232,24 +236,66 @@ fun isDark(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.DARK -> true
 }
 
-/** [fontScale]: Settings "글자 크기", on top of the system font size. */
+/** [fontScale]: Settings "글자 크기", on top of the system font size. Enables Android 12+ Material You Dynamic Color. */
 @Composable
-fun PhoneUseTheme(dark: Boolean, fontScale: Float = 1f, content: @Composable () -> Unit) {
-    val c = if (dark) DarkPu else LightPu
-    val scheme = if (dark) {
-        darkColorScheme(
-            primary = c.primary, onPrimary = c.onPrimary, background = c.bg, onBackground = c.text,
-            surface = c.surface, onSurface = c.text, onSurfaceVariant = c.textSub, outline = c.inputBorder,
-            outlineVariant = c.line, error = c.danger, surfaceContainerLow = c.surface, surfaceContainer = c.surface,
-            surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surface, scrim = Color.Black,
+fun PhoneUseTheme(
+    dark: Boolean,
+    fontScale: Float = 1f,
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val basePu = if (dark) DarkPu else LightPu
+    val scheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        dark -> darkColorScheme(
+            primary = basePu.primary, onPrimary = basePu.onPrimary, background = basePu.bg, onBackground = basePu.text,
+            surface = basePu.surface, onSurface = basePu.text, onSurfaceVariant = basePu.textSub, outline = basePu.inputBorder,
+            outlineVariant = basePu.line, error = basePu.danger, surfaceContainerLow = basePu.surface, surfaceContainer = basePu.surface,
+            surfaceContainerHigh = basePu.surface, surfaceContainerHighest = basePu.surface, scrim = Color.Black,
+        )
+        else -> lightColorScheme(
+            primary = basePu.primary, onPrimary = basePu.onPrimary, background = basePu.bg, onBackground = basePu.text,
+            surface = basePu.surface, onSurface = basePu.text, onSurfaceVariant = basePu.textSub, outline = basePu.inputBorder,
+            outlineVariant = basePu.line, error = basePu.danger, surfaceContainerLow = basePu.surface, surfaceContainer = basePu.surface,
+            surfaceContainerHigh = basePu.surface, surfaceContainerHighest = basePu.surface, scrim = Color.Black,
+        )
+    }
+    // Harmonize PuColors tokens with the active Material 3 / Dynamic Color scheme.
+    val c = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        basePu.copy(
+            bg = scheme.background,
+            surface = scheme.surfaceContainerLow,
+            line = scheme.outlineVariant,
+            lineSoft = scheme.surfaceContainerHigh,
+            inputBorder = scheme.outline,
+            text = scheme.onSurface,
+            textSub = scheme.onSurfaceVariant,
+            text2 = scheme.onSurface.copy(alpha = 0.85f),
+            bubble = scheme.surfaceContainerHigh,
+            userBubble = scheme.primary,
+            onUserBubble = scheme.onPrimary,
+            agentBubble = scheme.secondaryContainer,
+            primary = scheme.primary,
+            onPrimary = scheme.onPrimary,
+            accent = scheme.primary,
+            onAccent = scheme.onPrimary,
+            accentText = scheme.primary,
+            accentSoft = scheme.secondaryContainer,
+            accentBorder = scheme.outlineVariant,
+            sunken = scheme.surfaceContainer,
+            chip = scheme.surfaceContainerHigh,
+            segmentBg = scheme.surfaceContainerHighest,
+            segmentOn = scheme.surfaceContainerLowest,
+            glow = scheme.primary,
+            agentDot = scheme.primary,
+            skyTop = scheme.background,
+            skyMid = scheme.background,
         )
     } else {
-        lightColorScheme(
-            primary = c.primary, onPrimary = c.onPrimary, background = c.bg, onBackground = c.text,
-            surface = c.surface, onSurface = c.text, onSurfaceVariant = c.textSub, outline = c.inputBorder,
-            outlineVariant = c.line, error = c.danger, surfaceContainerLow = c.surface, surfaceContainer = c.surface,
-            surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surface, scrim = Color.Black,
-        )
+        basePu
     }
     val selection = TextSelectionColors(handleColor = c.accent, backgroundColor = c.accent.copy(alpha = 0.22f))
     MaterialTheme(colorScheme = scheme, typography = PuTypography) {

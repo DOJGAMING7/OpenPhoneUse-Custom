@@ -124,7 +124,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { CHAT, SETTINGS, USAGE, MEMORY, CONNECTORS, ROUTINES }
+private enum class Screen { CHAT, SCRIPTS, MEMORY, HISTORY, SETTINGS, USAGE, CONNECTORS, ROUTINES }
 
 class MainActivity : ComponentActivity() {
     /** Bumped on every resume so screens re-read state changed in system settings. */
@@ -480,6 +480,8 @@ private fun AppRoot(
         accessibility = !accessibilityOn && remember(resumeTick) { !Permissions.status(context, PermissionKey.ACCESSIBILITY).granted },
     )
     BackHandler(enabled = screen == Screen.SETTINGS) { screen = Screen.CHAT }
+    BackHandler(enabled = screen == Screen.SCRIPTS) { screen = Screen.CHAT }
+    BackHandler(enabled = screen == Screen.HISTORY) { screen = Screen.CHAT }
     BackHandler(enabled = screen == Screen.USAGE) { screen = Screen.SETTINGS }
     BackHandler(enabled = screen == Screen.MEMORY) { screen = if (memoryFrom == Screen.MEMORY) Screen.CHAT else memoryFrom }
     BackHandler(enabled = screen == Screen.CONNECTORS) { screen = Screen.SETTINGS }
@@ -666,6 +668,12 @@ private fun AppRoot(
                 Screen.SETTINGS -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
                     settingsPane(Modifier.widthIn(max = 640.dp))
                 }
+                Screen.SCRIPTS -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
+                    com.phoneuse.ui.scripts.ScriptsScreen(Modifier.widthIn(max = 640.dp))
+                }
+                Screen.HISTORY -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
+                    com.phoneuse.ui.history.HistoryScreen(Modifier.widthIn(max = 640.dp))
+                }
                 // Memory is a place of its own (its tab), never a pane beside settings.
                 Screen.MEMORY -> run {
                     Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
@@ -714,7 +722,7 @@ private fun AppRoot(
             }
         }
 
-        val onTab = screen == Screen.CHAT || screen == Screen.ROUTINES || (screen == Screen.SETTINGS && !settingsSubPage) || (screen == Screen.MEMORY && memoryFrom == Screen.MEMORY)
+        val onTab = screen == Screen.CHAT || screen == Screen.SCRIPTS || screen == Screen.HISTORY || screen == Screen.ROUTINES || (screen == Screen.SETTINGS && !settingsSubPage) || (screen == Screen.MEMORY && memoryFrom == Screen.MEMORY)
         var barHeight by remember { mutableStateOf(0.dp) }
         val density = LocalDensity.current
         val barShown = tabs && onTab
@@ -726,9 +734,10 @@ private fun AppRoot(
             if (barShown) {
                 TabBar(
                     listOf(
-                        PuTab(Screen.CHAT, tr("Chat", "채팅"), PuIcons.Chat, PuIcons.ChatFilled, badge = screen != Screen.CHAT && asking != null),
-                        PuTab(Screen.ROUTINES, tr("Routines", "루틴"), PuIcons.Clock, PuIcons.ClockFilled),
+                        PuTab(Screen.CHAT, tr("Control", "제어"), PuIcons.Chat, PuIcons.ChatFilled, badge = screen != Screen.CHAT && asking != null),
+                        PuTab(Screen.SCRIPTS, tr("Scripts", "스크립트"), PuIcons.File, PuIcons.File),
                         PuTab(Screen.MEMORY, tr("Memory", "기억"), com.phoneuse.ui.memory.MemoryIcons.Outline, com.phoneuse.ui.memory.MemoryIcons.Filled),
+                        PuTab(Screen.HISTORY, tr("History", "기록"), PuIcons.History, PuIcons.History),
                         PuTab(Screen.SETTINGS, tr("Settings", "설정"), PuIcons.Gear, PuIcons.Gear),
                     ),
                     selected = screen,

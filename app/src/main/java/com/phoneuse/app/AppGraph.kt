@@ -52,6 +52,26 @@ object AppGraph {
     lateinit var memories: SqliteMemoryStore
         private set
 
+    /** OpenPhoneUse v1.0 Custom Build singletons. */
+    lateinit var customConfig: CustomBuildConfigStore
+        private set
+    lateinit var aiAdapter: com.phoneuse.network.UniversalAiAdapter
+        private set
+    lateinit var scripts: com.phoneuse.memory.ScriptFolderManager
+        private set
+    lateinit var appMemory: com.phoneuse.memory.AppMemoryStore
+        private set
+    lateinit var playbooks: com.phoneuse.memory.AppPlaybookManager
+        private set
+    lateinit var taskHistory: com.phoneuse.memory.TaskHistoryStore
+        private set
+    lateinit var stuckEscalation: com.phoneuse.agent.StuckEscalationManager
+        private set
+    lateinit var webRescue: com.phoneuse.tools.WebRescueSearchTool
+        private set
+    lateinit var orchestrator: com.phoneuse.agent.SmartOrchestrator
+        private set
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
@@ -129,6 +149,29 @@ object AppGraph {
         }
         usage = UsageStore(app)
         memories = SqliteMemoryStore(app)
+        customConfig = CustomBuildConfigStore(app)
+        aiAdapter = com.phoneuse.network.UniversalAiAdapter(http)
+        scripts = com.phoneuse.memory.ScriptFolderManager(app)
+        appMemory = com.phoneuse.memory.AppMemoryStore(app)
+        playbooks = com.phoneuse.memory.AppPlaybookManager(app)
+        taskHistory = com.phoneuse.memory.TaskHistoryStore(app)
+        stuckEscalation = com.phoneuse.agent.StuckEscalationManager(appMemory)
+        webRescue = com.phoneuse.tools.WebRescueSearchTool(
+            appMemoryStore = appMemory,
+            tavilyKeyProvider = { customConfig.data.value.tavilyApiKey },
+            openRouterKeyProvider = { customConfig.data.value.openRouterRescueKey },
+            baseHttp = http,
+        )
+        orchestrator = com.phoneuse.agent.SmartOrchestrator(
+            context = app,
+            adapter = aiAdapter,
+            scripts = scripts,
+            appMemory = appMemory,
+            playbooks = playbooks,
+            history = taskHistory,
+            stuckManager = stuckEscalation,
+            webRescue = webRescue,
+        ).also { it.setMasterAiMode(customConfig.data.value.masterModeEnum()) }
         connectors = Connectors(
             http,
             ConnectorStore(read = { settings.readSecret(it) }, write = { k, v -> settings.writeSecret(k, v) }),
