@@ -39,6 +39,16 @@ object LiveTelemetryTracker {
     private val _state = MutableStateFlow(LiveTelemetryState())
     val state: StateFlow<LiveTelemetryState> = _state.asStateFlow()
 
+    /** Per-message saved thinking/reasoning keyed by ChatMessage.id (in-memory for fast toggle). */
+    private val _messageThoughts = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val messageThoughts: StateFlow<Map<Long, String>> = _messageThoughts.asStateFlow()
+
+    fun saveThoughtForMessage(messageId: Long, text: String = _state.value.liveThought) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        _messageThoughts.update { it + (messageId to clean.takeLast(3000)) }
+    }
+
     @Volatile
     private var runStartedAtMs: Long = 0L
 

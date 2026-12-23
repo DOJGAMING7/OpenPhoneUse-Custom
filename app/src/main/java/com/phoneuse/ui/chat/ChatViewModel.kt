@@ -457,8 +457,11 @@ class ChatViewModel(
         freshTopic = true
         following.value = false
         sentTo = null
-        showTimeline()
+        // Switch to a fresh empty TOPIC view so the screen immediately opens a blank new chat
+        // without wiping saved keys, scripts, memory, or past conversations.
+        _view.value = ChatView.TOPIC
         _current.value = null
+        com.phoneuse.agent.LiveTelemetryTracker.clearLiveStream()
     }
 
     /** Shows [id] as the composer's topic, inside the one timeline unless [detail] asks for that topic alone. */

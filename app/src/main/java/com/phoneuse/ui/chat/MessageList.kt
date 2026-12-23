@@ -354,6 +354,46 @@ private fun AssistantMessage(
     if (m.extras.remembered.isNotEmpty() || m.extras.forgotten.isNotEmpty()) {
         MemoryFold(m.extras.remembered, m.extras.forgotten, memoryIds, memoryTexts, onForgetMemory, onRestoreMemory, onOpenMemory)
     }
+    // Per-message Thinking toggle (shows live/saved reasoning_content or step trace for this message)
+    val messageThoughts by com.phoneuse.agent.LiveTelemetryTracker.messageThoughts.collectAsState()
+    val liveTelemetry by com.phoneuse.agent.LiveTelemetryTracker.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(m.id, liveTelemetry.liveThought) {
+        if (liveTelemetry.liveThought.isNotBlank() && messageThoughts[m.id] == null && m.text.isNotBlank()) {
+            com.phoneuse.agent.LiveTelemetryTracker.saveThoughtForMessage(m.id, liveTelemetry.liveThought)
+        }
+    }
+    val thoughtForMsg = messageThoughts[m.id]
+        ?: m.steps.takeIf { it.isNotEmpty() }?.joinToString("\n") { s ->
+            "• ${s.text}" + (s.observation?.let { " — $it" } ?: "")
+        }
+    if (!thoughtForMsg.isNullOrBlank()) {
+        var showMsgThought by remember(m.id) { mutableStateOf(false) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = BubbleInset, bottom = 4.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(pu.sunken)
+                .clickable { showMsgThought = !showMsgThought }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text = if (showMsgThought) tr("Hide thinking ▴", "생각 숨기기 ▴") else tr("Show thinking ▾", "생각 보기 ▾"),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = pu.textSub,
+            )
+            if (showMsgThought) {
+                Text(
+                    text = thoughtForMsg,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = pu.text2,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
     // A Skydive reply that said several things: the last is the answer, the earlier ones fold above it.
     val spoken = m.extras.spoken
     if (spoken.size > 1) {

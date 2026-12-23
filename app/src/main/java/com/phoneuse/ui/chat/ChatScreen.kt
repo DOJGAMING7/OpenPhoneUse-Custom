@@ -153,7 +153,7 @@ fun ChatScreen(
     val detail = view == ChatView.TOPIC
     val progress = layout == ChatPaneLayout.PROGRESS
     val unified = !progress && !detail
-    val messages = if (unified) timeline.messages else topic.takeIf { it.lastOrNull()?.conversationId == current }.orEmpty()
+    val messages = if (unified) timeline.messages else if (current == null) emptyList() else topic.takeIf { it.lastOrNull()?.conversationId == current }.orEmpty()
     val conversations by vm.conversations.collectAsState()
     val titles = remember(conversations) { conversations.associate { it.id to it.title } }
     val topicLive by vm.live.collectAsState()

@@ -21,6 +21,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.phoneuse.agent.MasterAiMode
 import com.phoneuse.app.AppGraph
+import com.phoneuse.network.ModelRouteTarget
 import com.phoneuse.screen.LiveScreenStreamManager
 import com.phoneuse.screen.MediaProjectionCaptureService
 import com.phoneuse.screen.ScreenSelfTester
@@ -289,7 +291,98 @@ fun CustomBuildSettingsSection(modifier: Modifier = Modifier) {
             }
         }
 
-        // 3. App Memory & Playbooks JSON Backup
+        // 3. 2-Option Provider Setup: Master AI (DeepSeek Vision) & Model (NVIDIA Text-Only)
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            var masterUrl by remember(cfg.masterPrimary.baseUrl) { mutableStateOf(cfg.masterPrimary.baseUrl.ifBlank { "https://openrouter.ai/api/v1/" }) }
+            var masterKey by remember(cfg.masterPrimary.apiKey) { mutableStateOf(cfg.masterPrimary.apiKey) }
+            var masterModel by remember(cfg.masterPrimary.modelId) { mutableStateOf(cfg.masterPrimary.modelId.ifBlank { "deepseek/deepseek-v4.1-flash-1214" }) }
+            var masterStatus by remember { mutableStateOf<String?>(null) }
+            var masterTesting by remember { mutableStateOf(false) }
+
+            var nvidiaUrl by remember(cfg.solverPrimary.baseUrl) { mutableStateOf(cfg.solverPrimary.baseUrl.ifBlank { "https://integrate.api.nvidia.com/v1/" }) }
+            var nvidiaKey by remember(cfg.solverPrimary.apiKey) { mutableStateOf(cfg.solverPrimary.apiKey) }
+            var nvidiaModel by remember(cfg.solverPrimary.modelId) { mutableStateOf(cfg.solverPrimary.modelId.ifBlank { "meta/llama-3.1-70b-instruct" }) }
+            var nvidiaStatus by remember { mutableStateOf<String?>(null) }
+            var nvidiaTesting by remember { mutableStateOf(false) }
+
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("1. Master AI (DeepSeek · Supports Images)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(value = masterUrl, onValueChange = { masterUrl = it }, label = { Text("Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = masterKey, onValueChange = { masterKey = it }, label = { Text("API Key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = masterModel, onValueChange = { masterModel = it }, label = { Text("Model ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            AppGraph.customConfig.update {
+                                it.copy(masterPrimary = ModelRouteTarget(masterUrl.trim(), masterModel.trim(), masterKey.trim(), "Master AI (DeepSeek)"))
+                            }
+                            Toast.makeText(context, "Master AI saved", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Save") }
+                    OutlinedButton(
+                        enabled = !masterTesting,
+                        onClick = {
+                            val target = ModelRouteTarget(masterUrl.trim(), masterModel.trim(), masterKey.trim(), "Master AI (DeepSeek)")
+                            AppGraph.customConfig.update { it.copy(masterPrimary = target) }
+                            masterTesting = true
+                            scope.launch {
+                                val t0 = System.currentTimeMillis()
+                                masterStatus = runCatching {
+                                    AppGraph.aiAdapter.streamSingle(target, "Reply OK.", "ping", emptyList(), textOnly = false)
+                                }.fold(
+                                    onSuccess = { "✅ Connected (${String.format(java.util.Locale.US, "%.1fs", (System.currentTimeMillis() - t0) / 1000.0)})" },
+                                    onFailure = { "❌ ${it.message?.take(80) ?: "Failed"}" },
+                                )
+                                masterTesting = false
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(if (masterTesting) "Testing..." else "Test") }
+                }
+                masterStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+
+                Spacer(Modifier.height(6.dp))
+
+                Text("2. Model (NVIDIA · Text-Only)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(value = nvidiaUrl, onValueChange = { nvidiaUrl = it }, label = { Text("Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = nvidiaKey, onValueChange = { nvidiaKey = it }, label = { Text("API Key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = nvidiaModel, onValueChange = { nvidiaModel = it }, label = { Text("Model ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            AppGraph.customConfig.update {
+                                it.copy(solverPrimary = ModelRouteTarget(nvidiaUrl.trim(), nvidiaModel.trim(), nvidiaKey.trim(), "Model (NVIDIA Text-Only)"))
+                            }
+                            Toast.makeText(context, "NVIDIA Model saved (text-only)", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Save") }
+                    OutlinedButton(
+                        enabled = !nvidiaTesting,
+                        onClick = {
+                            val target = ModelRouteTarget(nvidiaUrl.trim(), nvidiaModel.trim(), nvidiaKey.trim(), "Model (NVIDIA Text-Only)")
+                            AppGraph.customConfig.update { it.copy(solverPrimary = target) }
+                            nvidiaTesting = true
+                            scope.launch {
+                                val t0 = System.currentTimeMillis()
+                                nvidiaStatus = runCatching {
+                                    AppGraph.aiAdapter.streamSingle(target, "Reply OK.", "ping", emptyList(), textOnly = true)
+                                }.fold(
+                                    onSuccess = { "✅ Connected (${String.format(java.util.Locale.US, "%.1fs", (System.currentTimeMillis() - t0) / 1000.0)})" },
+                                    onFailure = { "❌ ${it.message?.take(80) ?: "Failed"}" },
+                                )
+                                nvidiaTesting = false
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(if (nvidiaTesting) "Testing..." else "Test") }
+                }
+                nvidiaStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+
+        // 4. App Memory & Playbooks JSON Backup
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("App Memory & Playbooks Backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

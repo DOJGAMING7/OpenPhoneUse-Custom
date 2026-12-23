@@ -32,9 +32,9 @@ data class CustomBuildSettingsData(
         label = "Master Backup 2",
     ),
     val solverPrimary: ModelRouteTarget = ModelRouteTarget(
-        baseUrl = UniversalAiAdapter.OPENCODE_ZEN_BASE_URL,
-        modelId = "deepseek-v4-flash-free",
-        label = "Solver Primary",
+        baseUrl = "https://integrate.api.nvidia.com/v1/",
+        modelId = "meta/llama-3.1-70b-instruct",
+        label = "Model (NVIDIA Text-Only)",
     ),
     val solverBackup1: ModelRouteTarget = ModelRouteTarget(
         baseUrl = "https://integrate.api.nvidia.com/v1/",

@@ -71,39 +71,73 @@ class ChatCompletionsClient(
     ): ModelTurn {
         var effort = options.effort.takeIf { effortKey() !in noEffort }
         var usage = endpoint.baseUrl !in noStreamOptions
+        var allowImages = effortKey() !in noImages
+        com.phoneuse.agent.LiveTelemetryTracker.clearLiveStream()
         while (true) {
             try {
-                return send(body(instructions, input, tools, effort, usage), onTextDelta)
+                return send(body(instructions, input, tools, effort, usage, allowImages), onTextDelta)
             } catch (e: ModelException) {
-                // Some models take no reasoning_effort, and some servers no stream_options (CLOVA Studio, or SambaNova
-                // refusing what it does not know): drop what the refusal names for the rest of the session, try again.
-                if (e.status != 400) throw e
+                // Some models take no reasoning_effort, some servers no stream_options, and text-only servers
+                // (e.g. llama.cpp/vLLM without --enable-multimodal) reject image_url: drop what the refusal names
+                // for the rest of the session and retry cleanly.
+                if (e.status != 400 && e.status != 422) throw e
                 val dropEffort = effort != null && rejectsEffort(e.message)
                 val dropUsage = usage && rejectsStreamOptions(e.message)
-                if (!dropEffort && !dropUsage) throw e
-                if (dropEffort) {
-                    noEffort += effortKey()
-                    effort = null
+                val dropImages = allowImages && rejectsImages(e.message)
+                if (dropEffort || dropUsage || dropImages) {
+                    if (dropEffort) {
+                        noEffort += effortKey()
+                        effort = null
+                    }
+                    if (dropUsage) {
+                        noStreamOptions += endpoint.baseUrl
+                        usage = false
+                    }
+                    if (dropImages) {
+                        noImages += effortKey()
+                        allowImages = false
+                    }
+                    continue
                 }
-                if (dropUsage) {
-                    noStreamOptions += endpoint.baseUrl
-                    usage = false
+                // Generic 400/422 without naming a specific field (e.g. "The model rejected this request. Check the request fields"):
+                // progressively strip optional fields and retry before giving up.
+                when {
+                    effort != null -> {
+                        noEffort += effortKey()
+                        effort = null
+                    }
+                    usage -> {
+                        noStreamOptions += endpoint.baseUrl
+                        usage = false
+                    }
+                    allowImages && hasImages(input) -> {
+                        noImages += effortKey()
+                        allowImages = false
+                    }
+                    else -> throw e
                 }
             }
         }
     }
 
-    internal fun body(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, effort: String?, usage: Boolean = true): String =
+    internal fun body(
+        instructions: String,
+        input: List<InputItem>,
+        tools: List<ToolSpec>,
+        effort: String?,
+        usage: Boolean = true,
+        allowImages: Boolean = true,
+    ): String =
         buildJsonObject {
             put("model", options.model)
-            put("messages", messages(instructions, input))
+            put("messages", messages(instructions, input, allowImages))
             if (tools.isNotEmpty()) put("tools", buildJsonArray { tools.forEach { add(it.toJson()) } })
             put("stream", true)
             if (usage) put("stream_options", buildJsonObject { put("include_usage", true) })
             effort?.let { put("reasoning_effort", it) }
         }.toString()
 
-    private fun messages(instructions: String, input: List<InputItem>): JsonArray = buildJsonArray {
+    private fun messages(instructions: String, input: List<InputItem>, allowImages: Boolean = true): JsonArray = buildJsonArray {
         add(buildJsonObject {
             put("role", "system")
             put("content", instructions)
@@ -124,7 +158,7 @@ class ChatCompletionsClient(
                             put("content", r.output)
                         })
                     }
-                    if (message.parts.isNotEmpty()) add(user(message.parts))
+                    if (message.parts.isNotEmpty()) add(user(message.parts, allowImages))
                 }
             }
         }
@@ -154,20 +188,37 @@ class ChatCompletionsClient(
         }
     }
 
-    private fun user(parts: List<Conversation.Part>) = buildJsonObject {
+    private fun hasImages(input: List<InputItem>): Boolean =
+        input.any { it is InputItem.UserText && it.images.isNotEmpty() }
+
+    private fun user(parts: List<Conversation.Part>, allowImages: Boolean = true) = buildJsonObject {
         put("role", "user")
-        put("content", buildJsonArray {
-            for (part in parts) {
-                add(when (part) {
-                    is Conversation.Part.Text -> textPart(part.text)
-                    is Conversation.Part.Context -> textPart(Conversation.context(part.text))
-                    is Conversation.Part.Image -> buildJsonObject {
-                        put("type", "image_url")
-                        put("image_url", buildJsonObject { put("url", "data:${part.image.mime};base64,${part.image.base64}") })
-                    }
-                })
+        val containsSentImage = allowImages && parts.any { it is Conversation.Part.Image }
+        if (!containsSentImage) {
+            // Send plain string content when there are no images — maximum compatibility with strict servers
+            // (llama.cpp, vLLM, proxies, OpenCode Zen, NVIDIA NIM, Groq, etc.).
+            val joined = parts.joinToString("\n\n") { part ->
+                when (part) {
+                    is Conversation.Part.Text -> part.text
+                    is Conversation.Part.Context -> Conversation.context(part.text)
+                    is Conversation.Part.Image -> "[Screenshot omitted: this model is text-only; use the indexed UI tree and screen dimensions.]"
+                }
             }
-        })
+            put("content", joined)
+        } else {
+            put("content", buildJsonArray {
+                for (part in parts) {
+                    add(when (part) {
+                        is Conversation.Part.Text -> textPart(part.text)
+                        is Conversation.Part.Context -> textPart(Conversation.context(part.text))
+                        is Conversation.Part.Image -> buildJsonObject {
+                            put("type", "image_url")
+                            put("image_url", buildJsonObject { put("url", "data:${part.image.mime};base64,${part.image.base64}") })
+                        }
+                    })
+                }
+            })
+        }
     }
 
     private fun textPart(text: String) = buildJsonObject {
@@ -201,6 +252,18 @@ class ChatCompletionsClient(
             message.contains("does not support thinking", ignoreCase = true) ||
             message.contains("doesn't support thinking", ignoreCase = true) ||
             message.contains("unsupported thinking", ignoreCase = true)
+        )
+
+    private fun rejectsImages(message: String?): Boolean =
+        message != null && (
+            message.contains("multimodal", ignoreCase = true) ||
+            message.contains("does not support image", ignoreCase = true) ||
+            message.contains("doesn't support image", ignoreCase = true) ||
+            message.contains("images are not supported", ignoreCase = true) ||
+            message.contains("image_url", ignoreCase = true) ||
+            message.contains("not a vision", ignoreCase = true) ||
+            message.contains("cannot process image", ignoreCase = true) ||
+            message.contains("enable-multimodal", ignoreCase = true)
         )
 
     private suspend fun send(body: String, onTextDelta: (String) -> Unit): ModelTurn {
@@ -390,6 +453,9 @@ class ChatCompletionsClient(
 
         /** Base URLs that refused stream_options; their requests go without usage in the stream this session. */
         private val noStreamOptions: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        /** baseUrl|model pairs that rejected images/multimodal data; screenshots are stripped for them this session. */
+        private val noImages: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         /** The ids a [Endpoint] lists at `GET models`, "models/" prefix removed. Blocking. */
         fun listModels(endpoint: Endpoint, rawApiKey: String, http: OkHttpClient): List<String> {
